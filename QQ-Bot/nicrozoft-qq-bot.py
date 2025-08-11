@@ -100,14 +100,14 @@ class QQBot:
         patterns = [
             r'UID[:\s是]*([0-9]+)',     # UID:12345 或 UID 12345 或 UID是12345
             r'uid[:\s是]*([0-9]+)',     # uid:12345 或 uid 12345 或 uid是12345
-            r'([0-9]{6,12})',          # 6-12位纯数字（B站UID范围）
+            r'([0-9]{1,16})',          # 1-16 位纯数字（B站UID范围）
         ]
         
         for pattern in patterns:
             matches = re.findall(pattern, message, re.IGNORECASE)
             for match in matches:
                 # 确保提取的数字在合理的UID范围内
-                if len(match) >= 6 and len(match) <= 16:
+                if len(match) >= 1 and len(match) <= 16:
                     uid = match
                     logger.info(f"从消息 '{message}' 中提取到UID: {uid}")
                     return uid

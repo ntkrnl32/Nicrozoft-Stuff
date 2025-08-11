@@ -86,19 +86,19 @@
 
 ### 主要配置项
 
-| 配置项 | 说明 | 示例 |
-|--------|------|------|
-| `NAPCAT_URL` | NapCat API地址 | `http://localhost:3000` |
-| `NAPCAT_ACCESS_TOKEN` | NapCat API访问令牌 | `your_bearer_token` |
-| `TARGET_GROUP` | 目标群号 | `123456789` |
-| `ADMIN_GROUP` | 管理群号 | `987654321` |
-| `MIN_BILIBILI_LEVEL` | 最低等级要求 | `1` |
-| `BYPASS_BILIBILI_CHECK` | 跳过B站验证 | `False` |
-| `BILIBILI_CHECK_MODE` | B站验证模式 | `"api"` 或 `"exist"` |
-| `USE_WBI_AUTH` | 启用WBI鉴权 | `False` |
-| `BILIBILI_SESSDATA` | B站Cookie中的SESSDATA | `your_sessdata` |
-| `BILIBILI_BILI_JCT` | B站Cookie中的bili_jct | `your_bili_jct` |
-| `BILIBILI_BUVID3` | B站Cookie中的buvid3 | `your_buvid3` |
+| 配置项                  | 说明                  | 示例                    |
+| ----------------------- | --------------------- | ----------------------- |
+| `NAPCAT_URL`            | NapCat API地址        | `http://localhost:3000` |
+| `NAPCAT_ACCESS_TOKEN`   | NapCat API访问令牌    | `your_bearer_token`     |
+| `TARGET_GROUP`          | 目标群号              | `123456789`             |
+| `ADMIN_GROUP`           | 管理群号              | `987654321`             |
+| `MIN_BILIBILI_LEVEL`    | 最低等级要求          | `1`                     |
+| `BYPASS_BILIBILI_CHECK` | 跳过B站验证           | `False`                 |
+| `BILIBILI_CHECK_MODE`   | B站验证模式           | `"api"` 或 `"exist"`    |
+| `USE_WBI_AUTH`          | 启用WBI鉴权           | `False`                 |
+| `BILIBILI_SESSDATA`     | B站Cookie中的SESSDATA | `your_sessdata`         |
+| `BILIBILI_BILI_JCT`     | B站Cookie中的bili_jct | `your_bili_jct`         |
+| `BILIBILI_BUVID3`       | B站Cookie中的buvid3   | `your_buvid3`           |
 
 ### 高级配置
 
