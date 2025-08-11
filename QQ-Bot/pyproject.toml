@@ -1,0 +1,14 @@
+[project]
+name = "qq-bot"
+version = "0.1.0"
+description = "基于NapCat API和Bilibili API实现的QQ群入群申请自动审核机器人"
+authors = [
+    { "name" = "ntkrnl32", "email" = "nt@krnl32.win" },
+    { "name" = "wyf9", "email" = "wyf9@wyf9.top" },
+]
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "aiohttp>=3.12.15",
+    "websockets>=15.0.1",
+]
