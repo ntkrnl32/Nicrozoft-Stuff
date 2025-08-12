@@ -46,11 +46,20 @@ except ImportError:
     ENABLE_WELCOME_MESSAGE = False
 
 # 配置日志
+# 将字符串日志级别转换为logging模块的常量
+log_level_map = {
+    'DEBUG': logging.DEBUG,
+    'INFO': logging.INFO,
+    'WARNING': logging.WARNING,
+    'ERROR': logging.ERROR
+}
+log_level = log_level_map.get(LOG_LEVEL.upper(), logging.INFO)
+
 logging.basicConfig(
-    level=logging.INFO,
+    level=log_level,
     format='%(asctime)s - %(levelname)s - %(message)s',
     handlers=[
-        logging.FileHandler('qq_bot.log', encoding='utf-8'),
+        logging.FileHandler(LOG_FILE, encoding='utf-8'),
         logging.StreamHandler()
     ]
 )
@@ -174,6 +183,8 @@ class QQBot:
             # 获取用户基本信息
             user_info = await u.get_user_info()
             logger.info(f"成功获取UID {uid} 的用户信息: {user_info.get('name', 'Unknown')}")
+            logger.debug(f"用户信息详情: {user_info}")
+
             return user_info
         except Exception as e:
             logger.error(f"获取B站用户信息时发生异常: {e}")
@@ -325,6 +336,7 @@ class QQBot:
         
         # 获取B站用户信息
         user_info = await self.get_bilibili_user_info(uid)
+
         if not user_info:
             # 获取用户信息失败，请求人工审核
             await self.request_manual_review(comment, user_id, f"无法获取UID {uid} 的信息")
