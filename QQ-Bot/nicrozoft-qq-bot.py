@@ -367,17 +367,21 @@ class QQBot:
     
     async def connect_websocket(self):
         """连接WebSocket并监听事件"""
+        logger.info(f"正在连接WebSocket: {WS_URL}")
+        # 注意：由于Python 3.13与websockets库的兼容性问题，暂时不支持extra_headers
+        # 如果需要认证，请在NapCat配置中设置相应的访问控制
+        if WS_ACCESS_TOKEN:
+            logger.warning("检测到WebSocket访问令牌，但由于兼容性问题暂时无法使用")
+        
+        connection_start_time = datetime.now()
+        
         try:
-            logger.info(f"正在连接WebSocket: {WS_URL}")
-            # 注意：由于Python 3.13与websockets库的兼容性问题，暂时不支持extra_headers
-            # 如果需要认证，请在NapCat配置中设置相应的访问控制
-            if WS_ACCESS_TOKEN:
-                logger.warning("检测到WebSocket访问令牌，但由于兼容性问题暂时无法使用")
-            
-            async with websockets.connect(WS_URL) as websocket:
+            async with websockets.connect(WS_URL, ping_interval=20, ping_timeout=10) as websocket:
                 logger.info("WebSocket连接成功，开始监听事件...")
                 
+                message_count = 0
                 async for message in websocket:
+                    message_count += 1
                     try:
                         event = json.loads(message)
                         await self.handle_event(event)
@@ -386,11 +390,25 @@ class QQBot:
                     except Exception as e:
                         logger.error(f"处理WebSocket事件时发生异常: {e}")
                         
-        except websockets.exceptions.ConnectionClosed:
-            logger.warning("WebSocket连接已关闭")
+                connection_duration = (datetime.now() - connection_start_time).total_seconds()
+                logger.info(f"WebSocket消息循环结束，连接持续{connection_duration:.1f}秒，处理了{message_count}条消息")
+                
+                # 如果连接持续时间很短，可能是服务端问题
+                if connection_duration < 2.0:
+                    raise ConnectionError(f"WebSocket连接异常短暂({connection_duration:.1f}秒)，可能NapCat服务配置错误或不稳定")
+                    
+        except websockets.exceptions.InvalidURI:
+            logger.error(f"WebSocket URI无效: {WS_URL}")
+            raise
+        except websockets.exceptions.ConnectionClosed as e:
+            connection_duration = (datetime.now() - connection_start_time).total_seconds()
+            if connection_duration < 1.0:
+                logger.error(f"WebSocket连接立即断开: {e.code} - {e.reason}，可能NapCat服务未运行")
+            else:
+                logger.info(f"WebSocket连接正常关闭: {e.code} - {e.reason}")
             raise
         except Exception as e:
-            logger.error(f"WebSocket连接失败: {e}")
+            logger.error(f"WebSocket连接异常: {type(e).__name__}: {e}")
             raise
     
     async def handle_event(self, event: Dict[str, Any]):
@@ -420,14 +438,49 @@ class QQBot:
         开始监听事件
         """
         logger.info("开始监听QQ事件...")
+        retry_count = 0
+        max_retries = 3
+        service_error_count = 0
         
         while True:
             try:
                 await self.connect_websocket()
+                # 如果连接成功并正常结束，重置重试计数
+                retry_count = 0
+                service_error_count = 0
+            except ConnectionError as e:
+                # 服务端问题，需要更长的等待时间
+                service_error_count += 1
+                logger.error(f"检测到服务端问题: {e}")
+                wait_time = min(30, service_error_count * 10)  # 最多等待30秒
+                logger.info(f"将等待{wait_time}秒后重试... (服务端错误第{service_error_count}次)")
+                await asyncio.sleep(wait_time)
+                continue
+            except websockets.exceptions.ConnectionClosed as e:
+                retry_count += 1
+                logger.warning(f"WebSocket连接已断开: {e}")
+                if retry_count >= max_retries:
+                    logger.error(f"WebSocket连接失败次数过多({retry_count})，请检查NapCat服务是否正常运行")
+                    logger.info(f"将等待{POLL_INTERVAL * 6}秒后重试...")
+                    await asyncio.sleep(POLL_INTERVAL * 6)
+                    retry_count = 0
+                else:
+                    wait_time = POLL_INTERVAL * retry_count  # 递增等待时间
+                    logger.info(f"将在{wait_time}秒后重试... (第{retry_count}次)")
+                    await asyncio.sleep(wait_time)
+                continue
             except Exception as e:
+                retry_count += 1
                 logger.error(f"WebSocket连接失败: {e}")
-                logger.info(f"将在{POLL_INTERVAL}秒后重试...")
-                await asyncio.sleep(POLL_INTERVAL)
+                if retry_count >= max_retries:
+                    logger.error(f"连接失败次数过多({retry_count})，请检查配置和网络连接")
+                    logger.info(f"将等待{POLL_INTERVAL * 6}秒后重试...")
+                    await asyncio.sleep(POLL_INTERVAL * 6)
+                    retry_count = 0
+                else:
+                    wait_time = POLL_INTERVAL * retry_count  # 递增等待时间
+                    logger.info(f"将在{wait_time}秒后重试... (第{retry_count}次)")
+                    await asyncio.sleep(wait_time)
                 continue
 
 async def main():

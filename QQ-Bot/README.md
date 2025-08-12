@@ -2,6 +2,10 @@
 
 基于NapCat API和bilibili-api库实现的QQ群入群申请自动审核机器人。当指定群组收到入群申请时，机器人会提取申请消息中的B站UID，查询用户等级，并根据等级自动审核或请求人工审核。
 
+# 重要！
+- 请确保服务端不要配置 WebSocket 密码，否则会导致连接失败
+- 如需保证安全性建议将入站 IP 配置为 `127.0.0.1` 而非 `0.0.0.0`。
+
 ## 功能特性
 
 - 🤖 自动提取入群申请消息中的B站UID
@@ -200,7 +204,7 @@ grep ERROR qq_bot.log
 ### 项目结构
 
 ```
-QQ Bot/
+QQ-Bot/
 ├── nicrozoft-qq-bot.py    # 主程序
 ├── config_example.py      # 配置文件示例
 ├── requirements.txt       # 依赖包列表
@@ -235,6 +239,7 @@ QQ Bot/
 - 🔄 重构：使用bilibili-api库替代自实现的API调用
 - ✨ 改进：自动处理WBI签名和反爬虫机制
 - 🛠️ 优化：简化配置，移除USE_WBI_AUTH配置项
+- 🔧 修复：解决WebSocket连接问题，避免频繁重连
 - 📦 依赖：新增bilibili-api-python和httpx依赖
 - 🧪 测试：添加bilibili-api库功能测试脚本
 
