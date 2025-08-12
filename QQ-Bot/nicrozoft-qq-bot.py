@@ -15,9 +15,7 @@ from typing import Optional, Dict, Any
 from datetime import datetime
 import sys
 import os
-import hashlib
-import urllib.parse
-import time
+from bilibili_api import user, Credential
 
 # 尝试导入配置文件
 try:
@@ -31,7 +29,6 @@ except ImportError:
     MIN_BILIBILI_LEVEL = 1
     BYPASS_BILIBILI_CHECK = False
     BILIBILI_CHECK_MODE = "api"
-    USE_WBI_AUTH = False
     BILIBILI_SESSDATA = ""
     BILIBILI_BILI_JCT = ""
     BILIBILI_BUVID3 = ""
@@ -76,6 +73,18 @@ class QQBot:
         self.access_token = access_token
         self.session = None
         
+        # 初始化bilibili-api的Credential对象
+        self.bilibili_credential = None
+        if BILIBILI_SESSDATA and BILIBILI_BILI_JCT and BILIBILI_BUVID3:
+            self.bilibili_credential = Credential(
+                sessdata=BILIBILI_SESSDATA,
+                bili_jct=BILIBILI_BILI_JCT,
+                buvid3=BILIBILI_BUVID3
+            )
+            logger.info("已初始化bilibili-api认证信息")
+        else:
+            logger.warning("未配置bilibili认证信息，将使用匿名访问")
+        
     async def __aenter__(self):
         """异步上下文管理器入口"""
         self.session = aiohttp.ClientSession()
@@ -117,7 +126,7 @@ class QQBot:
     
     async def check_user_exists(self, uid: str) -> bool:
         """
-        检查B站用户是否存在（通过space页面）
+        检查B站用户是否存在（使用bilibili-api库）
         
         Args:
             uid: B站用户UID
@@ -125,28 +134,21 @@ class QQBot:
         Returns:
             用户存在返回True，否则False
         """
-        url = f"https://space.bilibili.com/{uid}"
-        
         try:
-            headers = self._get_headers()
-            async with self.session.get(url, headers=headers, timeout=10, allow_redirects=False) as response:
-                # 如果返回404，说明用户不存在
-                if response.status == 404:
-                    logger.info(f"用户 {uid} 不存在（404）")
-                    return False
-                elif response.status in [200, 302]:
-                    logger.info(f"用户 {uid} 存在")
-                    return True
-                else:
-                    logger.warning(f"检查用户存在性时收到状态码: {response.status}")
-                    return False
+            # 创建用户对象
+            u = user.User(uid=int(uid), credential=self.bilibili_credential)
+            
+            # 尝试获取用户基本信息来检查用户是否存在
+            await u.get_user_info()
+            logger.info(f"用户 {uid} 存在")
+            return True
         except Exception as e:
-            logger.error(f"检查用户存在性时发生异常: {e}")
+            logger.info(f"用户 {uid} 不存在或获取失败: {e}")
             return False
     
     async def get_bilibili_user_info(self, uid: str) -> Optional[Dict[str, Any]]:
         """
-        获取B站用户信息
+        获取B站用户信息（使用bilibili-api库）
         
         Args:
             uid: B站用户UID
@@ -165,38 +167,14 @@ class QQBot:
                 return None
         
         # API模式：获取详细用户信息
-        if USE_WBI_AUTH:
-            # 使用WBI鉴权的API
-            url = "https://api.bilibili.com/x/space/wbi/acc/info"
-            wbi_keys = await self.get_wbi_keys()
-            if wbi_keys:
-                img_key, sub_key = wbi_keys
-                params = {'mid': uid}
-                signed_params = self.encode_wbi(params, img_key, sub_key)
-            else:
-                logger.error("获取WBI密钥失败，回退到普通API")
-                url = "https://api.bilibili.com/x/space/acc/info"
-                signed_params = {'mid': uid}
-        else:
-            # 使用普通API
-            url = "https://api.bilibili.com/x/space/acc/info"
-            signed_params = {'mid': uid}
-        
         try:
-            headers = self._get_headers()
-            async with self.session.get(url, params=signed_params, headers=headers, timeout=10) as response:
-                if response.status == 200:
-                    data = await response.json()
-                    if data.get('code') == 0:
-                        user_data = data.get('data', {})
-                        logger.info(f"成功获取UID {uid} 的用户信息: {user_data.get('name', 'Unknown')}")
-                        return user_data
-                    else:
-                        logger.warning(f"B站API返回错误: {data.get('message', 'Unknown error')}")
-                        return None
-                else:
-                    logger.error(f"HTTP请求失败: {response.status}")
-                    return None
+            # 创建用户对象
+            u = user.User(uid=int(uid), credential=self.bilibili_credential)
+            
+            # 获取用户基本信息
+            user_info = await u.get_user_info()
+            logger.info(f"成功获取UID {uid} 的用户信息: {user_info.get('name', 'Unknown')}")
+            return user_info
         except Exception as e:
             logger.error(f"获取B站用户信息时发生异常: {e}")
             return None
@@ -227,101 +205,11 @@ class QQBot:
             headers["Authorization"] = f"Bearer {self.access_token}"
         return headers
     
-    def _get_bilibili_headers(self) -> dict:
-        """获取B站API请求头"""
-        headers = {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
-            'Referer': 'https://www.bilibili.com/',
-            'Accept': 'application/json, text/plain, */*',
-            'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
-            'Accept-Encoding': 'gzip, deflate, br',
-            'Connection': 'keep-alive',
-            'Sec-Fetch-Dest': 'empty',
-            'Sec-Fetch-Mode': 'cors',
-            'Sec-Fetch-Site': 'same-site'
-        }
-        
-        # 如果启用WBI鉴权，添加Cookie
-        if USE_WBI_AUTH and BILIBILI_SESSDATA:
-            cookies = []
-            if BILIBILI_SESSDATA:
-                cookies.append(f"SESSDATA={BILIBILI_SESSDATA}")
-            if BILIBILI_BILI_JCT:
-                cookies.append(f"bili_jct={BILIBILI_BILI_JCT}")
-            if BILIBILI_BUVID3:
-                cookies.append(f"buvid3={BILIBILI_BUVID3}")
-            if cookies:
-                headers['Cookie'] = '; '.join(cookies)
-        
-        return headers
+
     
-    async def get_wbi_keys(self) -> Optional[tuple]:
-        """获取WBI签名所需的密钥"""
-        try:
-            url = "https://api.bilibili.com/x/web-interface/nav"
-            headers = self._get_bilibili_headers()
-            
-            async with self.session.get(url, headers=headers, timeout=10) as response:
-                if response.status == 200:
-                    data = await response.json()
-                    if data.get('code') == 0:
-                        wbi_img = data.get('data', {}).get('wbi_img', {})
-                        img_url = wbi_img.get('img_url', '')
-                        sub_url = wbi_img.get('sub_url', '')
-                        
-                        # 提取密钥
-                        img_key = img_url.split('/')[-1].split('.')[0] if img_url else ''
-                        sub_key = sub_url.split('/')[-1].split('.')[0] if sub_url else ''
-                        
-                        if img_key and sub_key:
-                            logger.info("成功获取WBI密钥")
-                            return (img_key, sub_key)
-                        else:
-                            logger.warning("WBI密钥格式异常")
-                            return None
-                    else:
-                        logger.warning(f"获取WBI密钥失败: {data.get('message', 'Unknown error')}")
-                        return None
-                else:
-                    logger.error(f"获取WBI密钥HTTP请求失败: {response.status}")
-                    return None
-        except Exception as e:
-            logger.error(f"获取WBI密钥时发生异常: {e}")
-            return None
+
     
-    def encode_wbi(self, params: dict, img_key: str, sub_key: str) -> dict:
-        """WBI签名编码"""
-        # 混合密钥
-        mixin_key_enc_tab = [
-            46, 47, 18, 2, 53, 8, 23, 32, 15, 50, 10, 31, 58, 3, 45, 35, 27, 43, 5, 49,
-            33, 9, 42, 19, 29, 28, 14, 39, 12, 38, 41, 13, 37, 48, 7, 16, 24, 55, 40,
-            61, 26, 17, 0, 1, 60, 51, 30, 4, 22, 25, 54, 21, 56, 59, 6, 63, 57, 62, 11,
-            36, 20, 34, 44, 52
-        ]
-        
-        # 对 img_key 和 sub_key 进行字符顺序打乱编码
-        def getMixinKey(orig: str) -> str:
-            return ''.join([orig[i] for i in mixin_key_enc_tab])[:32]
-        
-        mixin_key = getMixinKey(img_key + sub_key)
-        curr_time = round(time.time())
-        
-        # 添加时间戳
-        params['wts'] = curr_time
-        
-        # 按照 key 重新排序参数
-        sorted_params = dict(sorted(params.items()))
-        
-        # 序列化参数
-        query = urllib.parse.urlencode(sorted_params)
-        
-        # 计算签名
-        wbi_sign = hashlib.md5((query + mixin_key).encode()).hexdigest()
-        
-        # 添加签名到参数
-        sorted_params['w_rid'] = wbi_sign
-        
-        return sorted_params
+
     
     async def send_group_message(self, group_id: str, message: str) -> bool:
         """

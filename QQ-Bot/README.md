@@ -1,6 +1,6 @@
 # QQ群入群申请自动审核机器人
 
-基于NapCat API和Bilibili API实现的QQ群入群申请自动审核机器人。当指定群组收到入群申请时，机器人会提取申请消息中的B站UID，查询用户等级，并根据等级自动审核或请求人工审核。
+基于NapCat API和bilibili-api库实现的QQ群入群申请自动审核机器人。当指定群组收到入群申请时，机器人会提取申请消息中的B站UID，查询用户等级，并根据等级自动审核或请求人工审核。
 
 ## 功能特性
 
@@ -86,6 +86,7 @@
 
 ### 主要配置项
 
+<<<<<<< Updated upstream
 | 配置项                  | 说明                  | 示例                    |
 | ----------------------- | --------------------- | ----------------------- |
 | `NAPCAT_URL`            | NapCat API地址        | `http://localhost:3000` |
@@ -99,6 +100,20 @@
 | `BILIBILI_SESSDATA`     | B站Cookie中的SESSDATA | `your_sessdata`         |
 | `BILIBILI_BILI_JCT`     | B站Cookie中的bili_jct | `your_bili_jct`         |
 | `BILIBILI_BUVID3`       | B站Cookie中的buvid3   | `your_buvid3`           |
+=======
+| 配置项 | 说明 | 示例 |
+|--------|------|------|
+| `NAPCAT_URL` | NapCat API地址 | `http://localhost:3000` |
+| `NAPCAT_ACCESS_TOKEN` | NapCat API访问令牌 | `your_bearer_token` |
+| `TARGET_GROUP` | 目标群号 | `123456789` |
+| `ADMIN_GROUP` | 管理群号 | `987654321` |
+| `MIN_BILIBILI_LEVEL` | 最低等级要求 | `1` |
+| `BYPASS_BILIBILI_CHECK` | 跳过B站验证 | `False` |
+| `BILIBILI_CHECK_MODE` | B站验证模式 | `"api"` 或 `"exist"` |
+| `BILIBILI_SESSDATA` | B站Cookie中的SESSDATA（可选） | `your_sessdata` |
+| `BILIBILI_BILI_JCT` | B站Cookie中的bili_jct（可选） | `your_bili_jct` |
+| `BILIBILI_BUVID3` | B站Cookie中的buvid3（可选） | `your_buvid3` |
+>>>>>>> Stashed changes
 
 ### 高级配置
 
@@ -116,34 +131,34 @@
 ```python
 BILIBILI_CHECK_MODE = "api"
 ```
-- 通过B站API获取用户详细信息
+- 使用bilibili-api库获取用户详细信息
 - 检查用户等级是否满足要求
-- 支持WBI鉴权以提高API调用成功率
+- 自动处理WBI签名和反爬虫机制
 
 #### 存在模式
 ```python
 BILIBILI_CHECK_MODE = "exist"
 ```
-- 仅检查用户space页面是否返回404
-- 不获取详细信息，只验证用户是否存在
+- 仅检查用户是否存在
+- 不获取详细信息，只验证用户真实性
 - 适用于只需要验证用户真实性的场景
 
-### WBI鉴权配置
+### B站API认证配置
 
-WBI鉴权可以提高B站API的调用成功率，避免频繁请求被限制：
+使用bilibili-api库，支持可选的认证配置以提高API调用成功率：
 
 ```python
-USE_WBI_AUTH = True
-BILIBILI_SESSDATA = "your_sessdata_from_cookie"
-BILIBILI_BILI_JCT = "your_bili_jct_from_cookie"
-BILIBILI_BUVID3 = "your_buvid3_from_cookie"
+BILIBILI_SESSDATA = "your_sessdata_from_cookie"  # 可选
+BILIBILI_BILI_JCT = "your_bili_jct_from_cookie"  # 可选
+BILIBILI_BUVID3 = "your_buvid3_from_cookie"      # 可选
 ```
 
-**获取Cookie参数：**
+**获取Cookie参数（可选，用于提高API成功率）：**
 1. 登录B站网页版
 2. 打开浏览器开发者工具（F12）
 3. 在Application/Storage -> Cookies中找到对应参数
 4. 复制SESSDATA、bili_jct、buvid3的值到配置文件
+5. 如果不配置这些参数，将使用匿名访问（可能有访问限制）
 
 ## API说明
 
@@ -162,10 +177,11 @@ BILIBILI_BUVID3 = "your_buvid3_from_cookie"
 
 ### Bilibili API
 
-使用Bilibili API获取用户信息：
-- `GET https://api.bilibili.com/x/space/wbi/acc/info`
-- 参数：`mid`（用户UID）
-- 返回：用户基本信息，包括等级
+使用bilibili-api库获取用户信息：
+- 自动处理API调用和WBI签名
+- 支持用户信息获取：`user.User(uid).get_user_info()`
+- 返回：用户基本信息，包括等级、用户名等
+- 库地址：https://github.com/Nemo2011/bilibili-api <mcreference link="https://github.com/Nemo2011/bilibili-api" index="0">0</mcreference>
 
 ## 故障排除
 
@@ -230,6 +246,13 @@ QQ Bot/
 本项目仅供学习和研究使用，请遵守相关法律法规和平台规定。
 
 ## 更新日志
+
+### v1.1.0
+- 🔄 重构：使用bilibili-api库替代自实现的API调用
+- ✨ 改进：自动处理WBI签名和反爬虫机制
+- 🛠️ 优化：简化配置，移除USE_WBI_AUTH配置项
+- 📦 依赖：新增bilibili-api-python和httpx依赖
+- 🧪 测试：添加bilibili-api库功能测试脚本
 
 ### v1.0.0
 - 初始版本

@@ -18,11 +18,11 @@ MIN_BILIBILI_LEVEL = 1  # 最低B站等级要求（大于此等级才能自动�
 BYPASS_BILIBILI_CHECK = False  # 是否跳过B站验证（True=直接通过，False=正常验证）
 BILIBILI_CHECK_MODE = "api"  # B站验证模式："api"=使用API获取用户信息，"exist"=仅检查用户是否存在
 
-# WBI鉴权配置（用于B站API访问）
-USE_WBI_AUTH = False  # 是否启用WBI鉴权
-BILIBILI_SESSDATA = ""  # B站SESSDATA Cookie（WBI鉴权需要）
-BILIBILI_BILI_JCT = ""  # B站bili_jct Cookie（WBI鉴权需要）
-BILIBILI_BUVID3 = ""  # B站buvid3 Cookie（WBI鉴权需要）
+# B站API认证配置（使用bilibili-api库）
+# 如果不填写这些信息，将使用匿名访问（可能有访问限制）
+BILIBILI_SESSDATA = ""  # B站SESSDATA Cookie（从浏览器获取）
+BILIBILI_BILI_JCT = ""  # B站bili_jct Cookie（从浏览器获取）
+BILIBILI_BUVID3 = ""  # B站buvid3 Cookie（从浏览器获取）
 
 # 日志配置
 LOG_LEVEL = "INFO"  # 日志级别：DEBUG, INFO, WARNING, ERROR
