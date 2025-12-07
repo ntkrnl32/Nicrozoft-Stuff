@@ -80,7 +80,7 @@ class QQBot:
         self.target_group = target_group
         self.admin_group = admin_group
         self.access_token = access_token
-        self.session = None
+        self.websocket = None
         
         # 初始化bilibili-api的Credential对象
         self.bilibili_credential = None
@@ -94,15 +94,7 @@ class QQBot:
         else:
             logger.warning("未配置bilibili认证信息，将使用匿名访问")
         
-    async def __aenter__(self):
-        """异步上下文管理器入口"""
-        self.session = aiohttp.ClientSession()
-        return self
-        
-    async def __aexit__(self, exc_type, exc_val, exc_tb):
-        """异步上下文管理器出口"""
-        if self.session:
-            await self.session.close()
+    
     
     def extract_uid_from_message(self, message: str) -> Optional[str]:
         """
@@ -118,7 +110,7 @@ class QQBot:
         patterns = [
             r'UID[:\s是]*([0-9]+)',     # UID:12345 或 UID 12345 或 UID是12345
             r'uid[:\s是]*([0-9]+)',     # uid:12345 或 uid 12345 或 uid是12345
-            r'([0-9]{1,16})',          # 1-16 位纯数字（B站UID范围）
+            r'([0-9]{6,16})',          # 6-16 位纯数字（B站UID范围）
         ]
         
         for pattern in patterns:
@@ -204,23 +196,6 @@ class QQBot:
         logger.info(f"用户等级: {level}，要求等级: >{MIN_BILIBILI_LEVEL}")
         return level > MIN_BILIBILI_LEVEL
     
-    def _get_headers(self) -> dict:
-        """
-        获取HTTP请求头，包含鉴权信息
-        
-        Returns:
-            请求头字典
-        """
-        headers = {"Content-Type": "application/json"}
-        if self.access_token:
-            headers["Authorization"] = f"Bearer {self.access_token}"
-        return headers
-    
-
-    
-
-    
-
     
     async def send_group_message(self, group_id: str, message: str) -> bool:
         """
@@ -233,28 +208,25 @@ class QQBot:
         Returns:
             发送成功返回True，否则False
         """
-        url = f"{self.napcat_url}/send_group_msg"
-        data = {
-            "group_id": group_id,
-            "message": message
+        if not self.websocket:
+            logger.error("WebSocket未连接，无法发送消息")
+            return False
+            
+        action = {
+            "action": "send_group_msg",
+            "params": {
+                "group_id": group_id,
+                "message": message
+            },
+            "echo": f"send_group_msg_{asyncio.get_running_loop().time()}"
         }
-        headers = self._get_headers()
         
         try:
-            async with self.session.post(url, json=data, headers=headers, timeout=10) as response:
-                if response.status == 200:
-                    result = await response.json()
-                    if result.get('status') == 'ok':
-                        logger.info(f"成功发送群消息到群 {group_id}: {message}")
-                        return True
-                    else:
-                        logger.error(f"发送群消息失败: {result}")
-                        return False
-                else:
-                    logger.error(f"发送群消息HTTP请求失败: {response.status}")
-                    return False
+            await self.websocket.send(json.dumps(action))
+            logger.info(f"通过WebSocket发送群消息到群 {group_id}")
+            return True
         except Exception as e:
-            logger.error(f"发送群消息时发生异常: {e}")
+            logger.error(f"通过WebSocket发送群消息时发生异常: {e}")
             return False
     
     async def handle_group_request(self, flag: str, approve: bool, reason: str = "") -> bool:
@@ -269,31 +241,28 @@ class QQBot:
         Returns:
             处理成功返回True，否则False
         """
-        url = f"{self.napcat_url}/set_group_add_request"
-        data = {
-            "flag": flag,
-            "sub_type": "add",
-            "approve": approve,
-            "reason": reason
+        if not self.websocket:
+            logger.error("WebSocket未连接，无法处理群请求")
+            return False
+            
+        action = {
+            "action": "set_group_add_request",
+            "params": {
+                "flag": flag,
+                "sub_type": "add",
+                "approve": approve,
+                "reason": reason
+            },
+            "echo": f"set_group_add_request_{asyncio.get_running_loop().time()}"
         }
-        headers = self._get_headers()
         
         try:
-            async with self.session.post(url, json=data, headers=headers, timeout=10) as response:
-                if response.status == 200:
-                    result = await response.json()
-                    if result.get('status') == 'ok':
-                        action = "同意" if approve else "拒绝"
-                        logger.info(f"成功{action}群请求: {flag}")
-                        return True
-                    else:
-                        logger.error(f"处理群请求失败: {result}")
-                        return False
-                else:
-                    logger.error(f"处理群请求HTTP请求失败: {response.status}")
-                    return False
+            await self.websocket.send(json.dumps(action))
+            action_str = "同意" if approve else "拒绝"
+            logger.info(f"通过WebSocket{action_str}群请求: {flag}")
+            return True
         except Exception as e:
-            logger.error(f"处理群请求时发生异常: {e}")
+            logger.error(f"通过WebSocket处理群请求时发生异常: {e}")
             return False
     
     async def process_group_request(self, request_data: Dict[str, Any]):
@@ -389,6 +358,7 @@ class QQBot:
         
         try:
             async with websockets.connect(WS_URL, ping_interval=20, ping_timeout=10) as websocket:
+                self.websocket = websocket
                 logger.info("WebSocket连接成功，开始监听事件...")
                 
                 message_count = 0
@@ -408,7 +378,7 @@ class QQBot:
                 # 如果连接持续时间很短，可能是服务端问题
                 if connection_duration < 2.0:
                     raise ConnectionError(f"WebSocket连接异常短暂({connection_duration:.1f}秒)，可能NapCat服务配置错误或不稳定")
-                    
+                
         except websockets.exceptions.InvalidURI:
             logger.error(f"WebSocket URI无效: {WS_URL}")
             raise
@@ -422,6 +392,8 @@ class QQBot:
         except Exception as e:
             logger.error(f"WebSocket连接异常: {type(e).__name__}: {e}")
             raise
+        finally:
+            self.websocket = None
     
     async def handle_event(self, event: Dict[str, Any]):
         """
@@ -500,18 +472,18 @@ async def main():
     # 获取访问令牌
     access_token = globals().get('NAPCAT_ACCESS_TOKEN', '')
     
-    async with QQBot(NAPCAT_URL, TARGET_GROUP, ADMIN_GROUP, access_token) as bot:
-        logger.info("QQ群入群申请审核机器人启动")
-        logger.info(f"目标群: {TARGET_GROUP}")
-        logger.info(f"管理群: {ADMIN_GROUP}")
-        logger.info(f"NapCat API: {NAPCAT_URL}")
-        
-        try:
-            await bot.start_listening()
-        except KeyboardInterrupt:
-            logger.info("收到停止信号，正在关闭机器人...")
-        except Exception as e:
-            logger.error(f"机器人运行时发生异常: {e}")
+    bot = QQBot(NAPCAT_URL, TARGET_GROUP, ADMIN_GROUP, access_token)
+    logger.info("QQ群入群申请审核机器人启动")
+    logger.info(f"目标群: {TARGET_GROUP}")
+    logger.info(f"管理群: {ADMIN_GROUP}")
+    logger.info(f"NapCat API: {NAPCAT_URL}")
+    
+    try:
+        await bot.start_listening()
+    except KeyboardInterrupt:
+        logger.info("收到停止信号，正在关闭机器人...")
+    except Exception as e:
+        logger.error(f"机器人运行时发生异常: {e}")
 
 if __name__ == "__main__":
     # 运行机器人

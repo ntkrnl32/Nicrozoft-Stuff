@@ -5,10 +5,6 @@
 复制此文件为 config.py 并修改相应配置
 """
 
-# NapCat API配置
-NAPCAT_URL = "http://localhost:3000"  # NapCat API地址
-NAPCAT_ACCESS_TOKEN = ""  # NapCat API访问令牌（Bearer Token）
-
 # 群组配置
 TARGET_GROUP = "123456789"  # 需要审核入群申请的目标群号
 ADMIN_GROUP = "987654321"   # 发送人工审核通知的管理群号
@@ -31,10 +27,6 @@ LOG_FILE = "qq_bot.log"  # 日志文件名
 # WebSocket配置（如果使用WebSocket监听事件）
 WS_URL = "ws://localhost:3001"  # WebSocket地址
 WS_ACCESS_TOKEN = ""  # 访问令牌（如果需要）
-
-# HTTP轮询配置（备用方案）
-POLL_INTERVAL = 5  # 轮询间隔（秒）
-ENABLE_POLLING = False  # 是否启用HTTP轮询
 
 # 消息模板
 MANUAL_REVIEW_TEMPLATE = """需要人工审核！
